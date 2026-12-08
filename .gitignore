@@ -1,0 +1,19 @@
+# Ignore a specific file
+.env
+secrets.json
+
+# Ignore all files with a specific extension
+*.log
+*.tmp
+
+# Ignore an entire folder (include the trailing slash)
+node_modules/
+dist/
+__pycache__/
+test/
+
+# Ignore a file only in the root folder (include a leading slash)
+/TODO.md
+
+# Exception: track a specific file inside an ignored pattern
+!important.log
