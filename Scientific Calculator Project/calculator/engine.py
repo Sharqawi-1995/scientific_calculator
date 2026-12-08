@@ -85,3 +85,7 @@ class Calculator:
         if isinstance(result, complex):
             raise CalculatorError("Result is not a real number")
         return result
+
+
+pi = math.pi
+e = math.e
