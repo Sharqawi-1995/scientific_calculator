@@ -3,11 +3,16 @@ import tkinter as tk
 import tkinter.font as tkfont
 import ttkbootstrap as ttk
 
-# A tuple means "two half-width buttons in one cell"
+from calculator.engine import CalculatorError
+from calculator.parser import evaluate
+
+# First row: all eight buttons share the full width equally
+TOP_ROW = ["sin(", "cos(", "tan(", "log(", "sqrt(", "ln(", "C", "AC"]
+
+# "Ans" is the Answer button. A tuple means "two half-width buttons in one cell"
 BUTTONS = [
-    ["sin(", "cos(", "tan(", "log(", ("C", "AC")],
-    ["(", ")", "^", "sqrt(", "⌫"],
-    ["7", "8", "9", "/", "ln("],
+    ["(", ")", "^", "mod", "⌫"],
+    ["7", "8", "9", "/", "Ans"],
     ["4", "5", "6", "*", "pi"],
     ["1", "2", "3", "-", "e"],
     ["0", ".", "%", "+", ("=", "+/-")],
@@ -17,7 +22,7 @@ BUTTONS = [
 BLOCKED_AT_START = {"+", "^", "%", "="}
 ONE_BEFORE = {"/", "*"}
 OPERATORS = {"+", "-", "*", "/", "^", "%"}
-SEPARATOR = re.compile(r"[+\-*/^%(),]")
+SEPARATOR = re.compile(r"[+\-*/^%(),]|mod")
 
 OPERATOR_KEYS = {
     "slash": "/", "KP_Divide": "/",
@@ -28,9 +33,6 @@ OPERATOR_KEYS = {
     "percent": "%",
 }
 
-# Temporary: only digits and basic operators are allowed
-SIMPLE_MATH = re.compile(r"^[0-9+\-*/().%\s]+$")
-
 
 def bootstyle_for(text):
     """Pick a ttkbootstrap color for each kind of button."""
@@ -40,7 +42,7 @@ def bootstyle_for(text):
         return "danger"
     if text == "⌫":
         return "warning"
-    if text in OPERATORS or text in ("(", ")", "+/-"):
+    if text in OPERATORS or text in ("(", ")", "+/-", "mod"):
         return "info"
     if text.isdigit() or text == ".":
         return "secondary"
@@ -54,8 +56,17 @@ def number_has_dot(text, pos):
     return "." in left or "." in right
 
 
+def starts_number(text):
+    """True if a new number would start right after `text`."""
+    return not text or text[-1] in "+-*/^%(" or text.endswith("mod")
+
+
 def add_operator(current, op):
     """Return the new text after pressing operator `op`, or None to ignore it."""
+    if current.endswith("mod"):
+        # "5mod" + "-" -> "5mod-" (negative number), otherwise replace mod
+        return current + op if op == "-" else current[:-3] + op
+
     if current[-1] == "(":
         return current + op if op == "-" else None
 
@@ -73,15 +84,15 @@ def add_operator(current, op):
     return current[:-len(trail)] + op          # replace: "5+" -> "5*"
 
 
-def temporary_evaluate(expr):
-    """Placeholder until the real engine is connected."""
-    expr = expr.replace("^", "**")
-    if not SIMPLE_MATH.match(expr):
-        raise ValueError("engine not connected yet")
-    value = eval(expr, {"__builtins__": {}}, {})
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    return value
+def add_mod(current):
+    """Return the new text after pressing mod, or None to ignore it."""
+    if current.endswith("mod"):
+        return None
+    stripped = current.rstrip("+-*/^")         # "5+" -> "5"
+    if stripped and (stripped[-1].isdigit() or stripped[-1] in ").%!"
+                     or stripped.endswith(("pi", "e"))):
+        return stripped + "mod"
+    return None
 
 
 class CalculatorFrame(ttk.Frame):
@@ -112,18 +123,21 @@ class CalculatorFrame(ttk.Frame):
         # width=1 stops a long answer from stretching the layout
         self.result = ttk.Label(self, text="", font=("Arial", 18), width=1,
                                 anchor="e", bootstyle="secondary")
-        self.result.grid(row=1, column=0, columnspan=4,
+        self.result.grid(row=1, column=0, columnspan=5,
                          sticky="ew", pady=(0, 10))
         self.result.bind("<Configure>", lambda e: self.fit_result())
 
-        self.ans_button = ttk.Button(self, text="<~ Answer",
-                                     bootstyle="secondary",
-                                     command=self.insert_answer)
-        self.ans_button.grid(
-            row=1, column=4, sticky="nsew", padx=2, pady=(0, 10))
-        self.ans_button.bind("<Configure>", lambda e: self.fit_ans_label())
+        # First row: functions + C/AC, all the same width
+        top = ttk.Frame(self)
+        top.grid(row=2, column=0, columnspan=5, sticky="nsew", padx=2, pady=2)
+        top.rowconfigure(0, weight=1)
+        for i, text in enumerate(TOP_ROW):
+            top.columnconfigure(i, weight=1, uniform="top")
+            self.make_button(top, text).grid(
+                row=0, column=i, sticky="nsew", padx=1)
 
-        for r, row in enumerate(BUTTONS, start=2):
+        # The rest of the grid
+        for r, row in enumerate(BUTTONS, start=3):
             for c, cell in enumerate(row):
                 if isinstance(cell, tuple):           # two half-width buttons
                     holder = ttk.Frame(self)
@@ -131,22 +145,29 @@ class CalculatorFrame(ttk.Frame):
                     holder.rowconfigure(0, weight=1)
                     for i, text in enumerate(cell):
                         holder.columnconfigure(i, weight=1, uniform="half")
-                        ttk.Button(holder, text=text,
-                                   bootstyle=bootstyle_for(text),
-                                   command=lambda t=text: self.on_press(t)
-                                   ).grid(row=0, column=i, sticky="nsew", padx=1)
+                        self.make_button(holder, text).grid(
+                            row=0, column=i, sticky="nsew", padx=1)
                 else:
-                    ttk.Button(self, text=cell,
-                               bootstyle=bootstyle_for(cell),
-                               command=lambda t=cell: self.on_press(t)
-                               ).grid(row=r, column=c, sticky="nsew",
-                                      padx=2, pady=2)
+                    self.make_button(self, cell).grid(
+                        row=r, column=c, sticky="nsew", padx=2, pady=2)
 
         # Let the columns and rows stretch with the window
         for c in range(5):
             self.columnconfigure(c, weight=1, uniform="cols")
-        for r in range(2, 2 + len(BUTTONS)):
+        for r in range(2, 3 + len(BUTTONS)):
             self.rowconfigure(r, weight=1)
+
+    def make_button(self, parent, text):
+        """Create one button; "Ans" is the special Answer button."""
+        if text == "Ans":
+            self.ans_button = ttk.Button(parent, text="<~ Answer",
+                                         bootstyle="secondary",
+                                         command=self.insert_answer)
+            self.ans_button.bind("<Configure>", lambda e: self.fit_ans_label())
+            return self.ans_button
+        return ttk.Button(parent, text=text,
+                          bootstyle=bootstyle_for(text),
+                          command=lambda t=text: self.on_press(t))
 
     # ---------- width limits ----------
 
@@ -180,6 +201,15 @@ class CalculatorFrame(ttk.Frame):
             text += "…"
         self.result.config(text=text)
 
+    def fit_ans_label(self):
+        """Use the short label "Ans" when the button is too narrow."""
+        font = tkfont.Font(font=("Arial", 18))
+        needed = font.measure("<~ Answer") + 30
+        short = self.ans_button.winfo_width() < needed
+        wanted = "Ans" if short else "<~ Answer"
+        if self.ans_button.cget("text") != wanted:
+            self.ans_button.config(text=wanted)
+
     # ---------- answer helpers ----------
 
     def with_answer(self, operator):
@@ -199,15 +229,6 @@ class CalculatorFrame(ttk.Frame):
         self.entry.insert("end", ans)
         self.entry.icursor("end")
         self.entry.focus()
-
-    def fit_ans_label(self):
-        """Use the short label "Ans" when the button is too narrow for the long one."""
-        font = tkfont.Font(font=("Arial", 18))      # same size as your buttons
-        needed = font.measure("<~ Answer") + 30     # text plus button padding
-        short = self.ans_button.winfo_width() < needed
-        wanted = "Ans" if short else "<~ Answer"
-        if self.ans_button.cget("text") != wanted:  # avoids a resize loop
-            self.ans_button.config(text=wanted)
 
     def toggle_sign(self):
         """Flip the sign of the number at the end of the expression."""
@@ -252,6 +273,14 @@ class CalculatorFrame(ttk.Frame):
             self.expression.set(current[:-1])
         elif text == "=":
             self.calculate()
+        elif text == "mod":
+            if not current:
+                if has_ans:
+                    self.expression.set(self.with_answer("mod"))
+            else:
+                new = add_mod(current)
+                if new is not None:
+                    self.expression.set(new)
         elif text in OPERATORS and current:
             new = add_operator(current, text)  # replaces a previous operator
             if new is not None:
@@ -264,7 +293,7 @@ class CalculatorFrame(ttk.Frame):
             elif text == ".":
                 if number_has_dot(current, len(current)):
                     return                        # ignore the extra dot
-                if not current or current[-1] in "+-*/^%(":
+                if starts_number(current):
                     text = "0."
             self.expression.set(current + text)
         self.entry.icursor("end")
@@ -303,8 +332,7 @@ class CalculatorFrame(ttk.Frame):
         if number_has_dot(current, pos):
             return "break"                # block the extra dot
 
-        before = current[pos - 1] if pos > 0 else ""
-        if not before or before in "+-*/^%(":
+        if starts_number(current[:pos]):
             self.entry.insert(pos, "0.")
             return "break"
 
@@ -313,10 +341,11 @@ class CalculatorFrame(ttk.Frame):
         if not expr:
             return
         try:
-            # TODO: replace temporary_evaluate with a call to your engine
-            value = temporary_evaluate(expr)
-            self.show_result(str(value))
-            self.last_answer = str(value)
+            value = evaluate(expr)
+            self.show_result(value)
+            self.last_answer = value
             self.expression.set("")       # clear the entry after answering
-        except Exception as error:
+        except CalculatorError as error:
             self.show_result(f"Error: {error}")
+        except (OverflowError, ValueError, ZeroDivisionError):
+            self.show_result("Error: Invalid calculation")
