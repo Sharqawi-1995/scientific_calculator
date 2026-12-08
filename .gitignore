@@ -10,10 +10,17 @@ secrets.json
 node_modules/
 dist/
 __pycache__/
-test/
+tests/
 
 # Ignore a file only in the root folder (include a leading slash)
 /TODO.md
 
 # Exception: track a specific file inside an ignored pattern
 !important.log
+
+# Virtual environment
+venv/
+
+# Python
+*.pyc
+.vscode/
