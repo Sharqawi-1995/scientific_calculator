@@ -1,57 +1,322 @@
+import re
 import tkinter as tk
-from tkinter import ttk
+import tkinter.font as tkfont
+import ttkbootstrap as ttk
 
+# A tuple means "two half-width buttons in one cell"
 BUTTONS = [
-    ["sin(", "cos(", "tan(", "log(", "C"],
+    ["sin(", "cos(", "tan(", "log(", ("C", "AC")],
     ["(", ")", "^", "sqrt(", "⌫"],
     ["7", "8", "9", "/", "ln("],
     ["4", "5", "6", "*", "pi"],
     ["1", "2", "3", "-", "e"],
-    ["0", ".", "ans", "+", "="],
+    ["0", ".", "%", "+", ("=", "+/-")],
 ]
+
+# Used only when there is no previous answer
+BLOCKED_AT_START = {"+", "^", "%", "="}
+ONE_BEFORE = {"/", "*"}
+OPERATORS = {"+", "-", "*", "/", "^", "%"}
+SEPARATOR = re.compile(r"[+\-*/^%(),]")
+
+OPERATOR_KEYS = {
+    "slash": "/", "KP_Divide": "/",
+    "asterisk": "*", "KP_Multiply": "*",
+    "plus": "+", "KP_Add": "+",
+    "minus": "-", "KP_Subtract": "-",
+    "asciicircum": "^",
+    "percent": "%",
+}
+
+# Temporary: only digits and basic operators are allowed
+SIMPLE_MATH = re.compile(r"^[0-9+\-*/().%\s]+$")
+
+
+def bootstyle_for(text):
+    """Pick a ttkbootstrap color for each kind of button."""
+    if text == "=":
+        return "success"
+    if text in ("C", "AC"):
+        return "danger"
+    if text == "⌫":
+        return "warning"
+    if text in OPERATORS or text in ("(", ")", "+/-"):
+        return "info"
+    if text.isdigit() or text == ".":
+        return "secondary"
+    return "primary"          # sin(, cos(, pi, e, sqrt(, ...
+
+
+def number_has_dot(text, pos):
+    """True if the number around position `pos` already contains a dot."""
+    left = SEPARATOR.split(text[:pos])[-1]
+    right = SEPARATOR.split(text[pos:])[0]
+    return "." in left or "." in right
+
+
+def add_operator(current, op):
+    """Return the new text after pressing operator `op`, or None to ignore it."""
+    if current[-1] == "(":
+        return current + op if op == "-" else None
+
+    trail = ""
+    for ch in reversed(current):
+        if ch in OPERATORS:
+            trail = ch + trail
+        else:
+            break
+
+    if not trail:
+        return current + op                    # normal case: "5" -> "5+"
+    if op == "-" and trail in ("*", "/", "^"):
+        return current + op                    # allow negatives: "5*" -> "5*-"
+    return current[:-len(trail)] + op          # replace: "5+" -> "5*"
+
+
+def temporary_evaluate(expr):
+    """Placeholder until the real engine is connected."""
+    expr = expr.replace("^", "**")
+    if not SIMPLE_MATH.match(expr):
+        raise ValueError("engine not connected yet")
+    value = eval(expr, {"__builtins__": {}}, {})
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return value
 
 
 class CalculatorFrame(ttk.Frame):
     def __init__(self, parent):
         super().__init__(parent, padding=10)
         self.expression = tk.StringVar()
+        self.last_answer = ""             # empty means "no answer yet"
+        self.full_result = ""
 
-        entry = ttk.Entry(self, textvariable=self.expression,
-                          font=("Arial", 24), justify="right")
-        entry.grid(row=0, column=0, columnspan=5, sticky="ew", pady=(0, 10))
-        entry.bind("<Return>", lambda e: self.calculate())
-        entry.focus()
+        vcmd = (self.register(self.validate_input), "%P")
+        self.entry = ttk.Entry(self, textvariable=self.expression,
+                               font=("Arial", 24), justify="right",
+                               bootstyle="info",
+                               validate="key", validatecommand=vcmd)
+        self.entry.grid(row=0, column=0, columnspan=5,
+                        sticky="ew", pady=(0, 10))
+        self.entry.bind("<Return>", lambda e: self.calculate())
+        self.entry.bind("<KeyPress-period>", self.on_period_key)
+        for key in OPERATOR_KEYS:
+            self.entry.bind(f"<KeyPress-{key}>", self.on_operator_key)
+        self.entry.focus()
 
-        self.result = ttk.Label(self, text="", font=("Arial", 16), anchor="e")
-        self.result.grid(row=1, column=0, columnspan=5,
+        # Limit the entry to the width it can show
+        self.entry_font = tkfont.Font(font=("Arial", 24))
+        self.last_valid = ""
+        self.expression.trace_add("write", self.limit_length)
+
+        # width=1 stops a long answer from stretching the layout
+        self.result = ttk.Label(self, text="", font=("Arial", 18), width=1,
+                                anchor="e", bootstyle="secondary")
+        self.result.grid(row=1, column=0, columnspan=4,
                          sticky="ew", pady=(0, 10))
+        self.result.bind("<Configure>", lambda e: self.fit_result())
+
+        self.ans_button = ttk.Button(self, text="<~ Answer",
+                                     bootstyle="secondary",
+                                     command=self.insert_answer)
+        self.ans_button.grid(
+            row=1, column=4, sticky="nsew", padx=2, pady=(0, 10))
+        self.ans_button.bind("<Configure>", lambda e: self.fit_ans_label())
 
         for r, row in enumerate(BUTTONS, start=2):
-            for c, text in enumerate(row):
-                ttk.Button(self, text=text,
-                           command=lambda t=text: self.on_press(t)
-                           ).grid(row=r, column=c, sticky="nsew", padx=2, pady=2)
+            for c, cell in enumerate(row):
+                if isinstance(cell, tuple):           # two half-width buttons
+                    holder = ttk.Frame(self)
+                    holder.grid(row=r, column=c, sticky="nsew", padx=2, pady=2)
+                    holder.rowconfigure(0, weight=1)
+                    for i, text in enumerate(cell):
+                        holder.columnconfigure(i, weight=1, uniform="half")
+                        ttk.Button(holder, text=text,
+                                   bootstyle=bootstyle_for(text),
+                                   command=lambda t=text: self.on_press(t)
+                                   ).grid(row=0, column=i, sticky="nsew", padx=1)
+                else:
+                    ttk.Button(self, text=cell,
+                               bootstyle=bootstyle_for(cell),
+                               command=lambda t=cell: self.on_press(t)
+                               ).grid(row=r, column=c, sticky="nsew",
+                                      padx=2, pady=2)
 
+        # Let the columns and rows stretch with the window
         for c in range(5):
-            self.columnconfigure(c, weight=1)
+            self.columnconfigure(c, weight=1, uniform="cols")
         for r in range(2, 2 + len(BUTTONS)):
             self.rowconfigure(r, weight=1)
 
+    # ---------- width limits ----------
+
+    def fits(self, text):
+        """True if the text fits inside the entry's visible width."""
+        available = self.entry.winfo_width() - 20
+        if available <= 20:
+            return True                       # window not drawn yet
+        return self.entry_font.measure(text) <= available
+
+    def limit_length(self, *_):
+        """Undo any change that makes the text too wide for the entry."""
+        text = self.expression.get()
+        if self.fits(text):
+            self.last_valid = text
+        else:
+            self.expression.set(self.last_valid)
+
+    def show_result(self, text):
+        self.full_result = text
+        self.fit_result()
+
+    def fit_result(self):
+        """Show as much of the result as fits, ending with … if it is cut."""
+        text = self.full_result
+        font = tkfont.Font(font=("Arial", 18))
+        available = self.result.winfo_width() - 10
+        if available > 20 and font.measure(text) > available:
+            while text and font.measure(text + "…") > available:
+                text = text[:-1]
+            text += "…"
+        self.result.config(text=text)
+
+    # ---------- answer helpers ----------
+
+    def with_answer(self, operator):
+        """Return the last answer followed by the operator."""
+        ans = self.last_answer
+        if ans.startswith("-"):
+            ans = f"({ans})"              # so -5^2 isn't misread
+        return ans + operator
+
+    def insert_answer(self):
+        """Insert the last answer at the end of the entry."""
+        if not self.last_answer:
+            return                        # no answer yet
+        ans = self.last_answer
+        if ans.startswith("-"):
+            ans = f"({ans})"
+        self.entry.insert("end", ans)
+        self.entry.icursor("end")
+        self.entry.focus()
+
+    def fit_ans_label(self):
+        """Use the short label "Ans" when the button is too narrow for the long one."""
+        font = tkfont.Font(font=("Arial", 18))      # same size as your buttons
+        needed = font.measure("<~ Answer") + 30     # text plus button padding
+        short = self.ans_button.winfo_width() < needed
+        wanted = "Ans" if short else "<~ Answer"
+        if self.ans_button.cget("text") != wanted:  # avoids a resize loop
+            self.ans_button.config(text=wanted)
+
+    def toggle_sign(self):
+        """Flip the sign of the number at the end of the expression."""
+        current = self.expression.get()
+        m = re.search(r"(\d+\.?\d*|\.\d+)$", current)
+        if not m:
+            if not current:
+                self.expression.set("-")  # start a negative number
+            return
+        before, number = current[:m.start()], m.group()
+        if before.endswith("-") and (len(before) == 1 or before[-2] in "+-*/^%("):
+            new = before[:-1] + number        # "-5" -> "5", "2*-3" -> "2*3"
+        elif before.endswith("+"):
+            new = before[:-1] + "-" + number  # "5+3" -> "5-3"
+        elif before.endswith("-"):
+            new = before[:-1] + "+" + number  # "5-3" -> "5+3"
+        else:
+            new = before + "-" + number       # "5" -> "-5", "2^3" -> "2^-3"
+        self.expression.set(new)
+
+    # ---------- input handling ----------
+
     def on_press(self, text):
+        current = self.expression.get()
+        has_ans = bool(self.last_answer)
+
+        if not current and text in BLOCKED_AT_START:
+            # operators are allowed when there is an answer to put before them
+            if not (text in OPERATORS and has_ans):
+                return
+
         if text == "C":
             self.expression.set("")
-            self.result.config(text="")
+            self.show_result("")
+        elif text == "AC":
+            self.expression.set("")
+            self.show_result("")
+            self.last_answer = ""             # forget the answer too
+        elif text == "+/-":
+            self.toggle_sign()
         elif text == "⌫":
-            self.expression.set(self.expression.get()[:-1])
+            self.expression.set(current[:-1])
         elif text == "=":
             self.calculate()
+        elif text in OPERATORS and current:
+            new = add_operator(current, text)  # replaces a previous operator
+            if new is not None:
+                self.expression.set(new)
         else:
-            self.expression.set(self.expression.get() + text)
+            if not current and text in OPERATORS and has_ans:
+                text = self.with_answer(text)     # "+" -> "60+"
+            elif not current and text in ONE_BEFORE:
+                text = "1" + text                 # "/" -> "1/"
+            elif text == ".":
+                if number_has_dot(current, len(current)):
+                    return                        # ignore the extra dot
+                if not current or current[-1] in "+-*/^%(":
+                    text = "0."
+            self.expression.set(current + text)
+        self.entry.icursor("end")
+
+    def validate_input(self, new_text):
+        # Reject the edit if the field would start with a blocked character
+        return not (new_text and new_text[0] in BLOCKED_AT_START)
+
+    def on_operator_key(self, event):
+        current = self.expression.get()
+        char = OPERATOR_KEYS[event.keysym]
+
+        if current:
+            # only handle typing at the end of the text; otherwise type normally
+            if self.entry.index("insert") != len(current):
+                return
+            new = add_operator(current, char)
+            if new is not None:
+                self.expression.set(new)
+                self.entry.icursor("end")
+            return "break"
+
+        if self.last_answer:
+            self.entry.insert(0, self.with_answer(char))
+        elif char in ONE_BEFORE:
+            self.entry.insert(0, "1" + char)
+        else:
+            return                        # normal typing (validator decides)
+        self.entry.icursor("end")
+        return "break"                    # stop the key from also being typed
+
+    def on_period_key(self, event):
+        current = self.expression.get()
+        pos = self.entry.index("insert")
+
+        if number_has_dot(current, pos):
+            return "break"                # block the extra dot
+
+        before = current[pos - 1] if pos > 0 else ""
+        if not before or before in "+-*/^%(":
+            self.entry.insert(pos, "0.")
+            return "break"
 
     def calculate(self):
         expr = self.expression.get()
+        if not expr:
+            return
         try:
-            # TODO: replace with a call to engine
-            self.result.config(text=f"= {expr}")
+            # TODO: replace temporary_evaluate with a call to your engine
+            value = temporary_evaluate(expr)
+            self.show_result(str(value))
+            self.last_answer = str(value)
+            self.expression.set("")       # clear the entry after answering
         except Exception as error:
-            self.result.config(text=f"Error: {error}")
+            self.show_result(f"Error: {error}")
