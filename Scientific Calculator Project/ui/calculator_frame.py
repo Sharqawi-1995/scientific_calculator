@@ -3,6 +3,9 @@ import tkinter as tk
 import tkinter.font as tkfont
 import ttkbootstrap as ttk
 
+from calculator.engine import CalculatorError
+from calculator.parser import evaluate
+
 # A tuple means "two half-width buttons in one cell"
 BUTTONS = [
     ["sin(", "cos(", "tan(", "log(", ("C", "AC")],
@@ -27,9 +30,6 @@ OPERATOR_KEYS = {
     "asciicircum": "^",
     "percent": "%",
 }
-
-# Temporary: only digits and basic operators are allowed
-SIMPLE_MATH = re.compile(r"^[0-9+\-*/().%\s]+$")
 
 
 def bootstyle_for(text):
@@ -71,17 +71,6 @@ def add_operator(current, op):
     if op == "-" and trail in ("*", "/", "^"):
         return current + op                    # allow negatives: "5*" -> "5*-"
     return current[:-len(trail)] + op          # replace: "5+" -> "5*"
-
-
-def temporary_evaluate(expr):
-    """Placeholder until the real engine is connected."""
-    expr = expr.replace("^", "**")
-    if not SIMPLE_MATH.match(expr):
-        raise ValueError("engine not connected yet")
-    value = eval(expr, {"__builtins__": {}}, {})
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    return value
 
 
 class CalculatorFrame(ttk.Frame):
@@ -180,6 +169,15 @@ class CalculatorFrame(ttk.Frame):
             text += "…"
         self.result.config(text=text)
 
+    def fit_ans_label(self):
+        """Use the short label "Ans" when the button is too narrow."""
+        font = tkfont.Font(font=("Arial", 18))
+        needed = font.measure("<~ Answer") + 30
+        short = self.ans_button.winfo_width() < needed
+        wanted = "Ans" if short else "<~ Answer"
+        if self.ans_button.cget("text") != wanted:
+            self.ans_button.config(text=wanted)
+
     # ---------- answer helpers ----------
 
     def with_answer(self, operator):
@@ -199,15 +197,6 @@ class CalculatorFrame(ttk.Frame):
         self.entry.insert("end", ans)
         self.entry.icursor("end")
         self.entry.focus()
-
-    def fit_ans_label(self):
-        """Use the short label "Ans" when the button is too narrow for the long one."""
-        font = tkfont.Font(font=("Arial", 18))      # same size as your buttons
-        needed = font.measure("<~ Answer") + 30     # text plus button padding
-        short = self.ans_button.winfo_width() < needed
-        wanted = "Ans" if short else "<~ Answer"
-        if self.ans_button.cget("text") != wanted:  # avoids a resize loop
-            self.ans_button.config(text=wanted)
 
     def toggle_sign(self):
         """Flip the sign of the number at the end of the expression."""
@@ -313,10 +302,11 @@ class CalculatorFrame(ttk.Frame):
         if not expr:
             return
         try:
-            # TODO: replace temporary_evaluate with a call to your engine
-            value = temporary_evaluate(expr)
-            self.show_result(str(value))
-            self.last_answer = str(value)
+            value = evaluate(expr)
+            self.show_result(value)
+            self.last_answer = value
             self.expression.set("")       # clear the entry after answering
-        except Exception as error:
+        except CalculatorError as error:
             self.show_result(f"Error: {error}")
+        except (OverflowError, ValueError, ZeroDivisionError):
+            self.show_result("Error: Invalid calculation")
