@@ -15,7 +15,7 @@ BUTTONS = [
     ["7", "8", "9", "/", "Ans"],
     ["4", "5", "6", "*", "pi"],
     ["1", "2", "3", "-", "e"],
-    ["0", ".", "%", "+", ("=", "+/-")],
+    [".", "0", "%", "+", ("=", "+/-")],
 ]
 
 # Used only when there is no previous answer
@@ -160,7 +160,7 @@ class CalculatorFrame(ttk.Frame):
     def make_button(self, parent, text):
         """Create one button; "Ans" is the special Answer button."""
         if text == "Ans":
-            self.ans_button = ttk.Button(parent, text="<~ Answer",
+            self.ans_button = ttk.Button(parent, text="Answer",
                                          bootstyle="secondary",
                                          command=self.insert_answer)
             self.ans_button.bind("<Configure>", lambda e: self.fit_ans_label())
@@ -204,9 +204,9 @@ class CalculatorFrame(ttk.Frame):
     def fit_ans_label(self):
         """Use the short label "Ans" when the button is too narrow."""
         font = tkfont.Font(font=("Arial", 18))
-        needed = font.measure("<~ Answer") + 30
+        needed = font.measure("Answer") + 30
         short = self.ans_button.winfo_width() < needed
-        wanted = "Ans" if short else "<~ Answer"
+        wanted = "Ans" if short else "Answer"
         if self.ans_button.cget("text") != wanted:
             self.ans_button.config(text=wanted)
 
