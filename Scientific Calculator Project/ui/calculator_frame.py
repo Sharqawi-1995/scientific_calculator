@@ -3,15 +3,19 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
 
-from calculator.engine import CalculatorError
+from calculator.engine import Calculator, CalculatorError
 from calculator.parser import evaluate
 
 # First row: all eight buttons share the full width equally
 TOP_ROW = ["sin(", "cos(", "tan(", "log(", "sqrt(", "ln(", "C", "AC"]
 
+# Second row: angle mode toggle and shortcut buttons
+EXTRA_ROW = ["Deg", "x²", "x³", "1/x", "n!"]
+INSERT_TEXT = {"x²": "^2", "x³": "^3", "1/x": "1/(", "n!": "!"}
+
 # "Ans" is the Answer button. A tuple means "two half-width buttons in one cell"
 BUTTONS = [
-    ["(", ")", "^", "Mod", "⌫"],
+    ["(", ")", "^", "mod", "⌫"],
     ["7", "8", "9", "/", "Ans"],
     ["4", "5", "6", "*", "pi"],
     ["1", "2", "3", "-", "e"],
@@ -45,7 +49,7 @@ def style_for(text):
         return "Info.TButton"
     if text.isdigit() or text == ".":
         return "Secondary.TButton"
-    return "Primary.TButton"          # sin(, cos(, pi, e, sqrt(, ...
+    return "Primary.TButton"          # sin(, cos(, pi, e, sqrt(, Deg, ...
 
 
 def number_has_dot(text, pos):
@@ -58,6 +62,12 @@ def number_has_dot(text, pos):
 def starts_number(text):
     """True if a new number would start right after `text`."""
     return not text or text[-1] in "+-*/^%(" or text.endswith("mod")
+
+
+def ends_with_value(text):
+    """True if `text` ends with something that has a value (5, ), pi, e, ...)."""
+    return bool(text) and (text[-1].isdigit() or text[-1] in ").%!"
+                           or text.endswith(("pi", "e")))
 
 
 def add_operator(current, op):
@@ -88,8 +98,7 @@ def add_mod(current):
     if current.endswith("mod"):
         return None
     stripped = current.rstrip("+-*/^")         # "5+" -> "5"
-    if stripped and (stripped[-1].isdigit() or stripped[-1] in ").%!"
-                     or stripped.endswith(("pi", "e"))):
+    if ends_with_value(stripped):
         return stripped + "mod"
     return None
 
@@ -97,8 +106,9 @@ def add_mod(current):
 class CalculatorFrame(ttk.Frame):
     def __init__(self, parent):
         super().__init__(parent, padding=10)
+        self.calc = Calculator()          # one calculator, so Deg/Rad is remembered
         self.expression = tk.StringVar()
-        self.last_answer = ""
+        self.last_answer = ""             # empty means "no answer yet"
         self.full_result = ""
 
         vcmd = (self.register(self.validate_input), "%P")
@@ -134,8 +144,18 @@ class CalculatorFrame(ttk.Frame):
             self.make_button(top, text).grid(
                 row=0, column=i, sticky="nsew", padx=1)
 
+        # Second row: Deg/Rad, square, cube, reciprocal, factorial
+        extra = ttk.Frame(self)
+        extra.grid(row=3, column=0, columnspan=5,
+                   sticky="nsew", padx=2, pady=2)
+        extra.rowconfigure(0, weight=1)
+        for i, text in enumerate(EXTRA_ROW):
+            extra.columnconfigure(i, weight=1, uniform="extra")
+            self.make_button(extra, text).grid(
+                row=0, column=i, sticky="nsew", padx=1)
+
         # The rest of the grid
-        for r, row in enumerate(BUTTONS, start=3):
+        for r, row in enumerate(BUTTONS, start=4):
             for c, cell in enumerate(row):
                 if isinstance(cell, tuple):           # two half-width buttons
                     holder = ttk.Frame(self)
@@ -152,11 +172,11 @@ class CalculatorFrame(ttk.Frame):
         # Let the columns and rows stretch with the window
         for c in range(5):
             self.columnconfigure(c, weight=1, uniform="cols")
-        for r in range(2, 3 + len(BUTTONS)):
+        for r in range(2, 4 + len(BUTTONS)):
             self.rowconfigure(r, weight=1)
 
     def make_button(self, parent, text):
-        """Create one button; "Ans" is the special Answer button."""
+        """Create one button; "Ans" and "Deg" are special."""
         if text == "Ans":
             self.ans_button = ttk.Button(parent, text="Answer",
                                          style="Secondary.TButton",
@@ -164,8 +184,25 @@ class CalculatorFrame(ttk.Frame):
             self.ans_button.bind("<Configure>",
                                  lambda event: self.fit_ans_label())
             return self.ans_button
+        if text == "Deg":
+            self.mode_button = ttk.Button(parent, text="Deg",
+                                          style="Primary.TButton",
+                                          command=self.toggle_angle_mode)
+            return self.mode_button
         return ttk.Button(parent, text=text, style=style_for(text),
                           command=lambda t=text: self.on_press(t))
+
+    # ---------- angle mode ----------
+
+    def toggle_angle_mode(self):
+        """Switch between degrees and radians."""
+        if self.calc.get_angle_mode() == "degrees":
+            self.calc.set_angle_mode("radians")
+            self.mode_button.config(text="Rad")
+        else:
+            self.calc.set_angle_mode("degrees")
+            self.mode_button.config(text="Deg")
+        self.entry.focus()
 
     # ---------- width limits ----------
 
@@ -173,7 +210,7 @@ class CalculatorFrame(ttk.Frame):
         """True if the text fits inside the entry's visible width."""
         available = self.entry.winfo_width() - 20
         if available <= 20:
-            return True
+            return True                       # window not drawn yet
         return self.entry_font.measure(text) <= available
 
     def limit_length(self, *_):
@@ -184,7 +221,7 @@ class CalculatorFrame(ttk.Frame):
             self.last_valid = text
         else:
             self.expression.set(self.last_valid)
-        self.entry.config(validate="key")
+        self.entry.config(validate="key")      # in case Tk switched it off
 
     def show_result(self, text):
         self.full_result = text
@@ -249,9 +286,29 @@ class CalculatorFrame(ttk.Frame):
             new = before + "-" + number       # "5" -> "-5", "2^3" -> "2^-3"
         self.expression.set(new)
 
+    def insert_shortcut(self, key):
+        """Handle the x², x³, 1/x and n! buttons."""
+        current = self.expression.get()
+        piece = INSERT_TEXT[key]
+
+        if key == "1/x":
+            if starts_number(current):            # "" , "5+", "(" ...
+                self.expression.set(current + piece)
+        elif not current:
+            if self.last_answer:                  # "^2" -> "60^2"
+                self.expression.set(self.with_answer(piece))
+        elif ends_with_value(current):
+            self.expression.set(current + piece)
+        self.entry.icursor("end")
+        self.entry.focus()
+
     # ---------- input handling ----------
 
     def on_press(self, text):
+        if text in INSERT_TEXT:
+            self.insert_shortcut(text)
+            return
+
         current = self.expression.get()
         has_ans = bool(self.last_answer)
 
@@ -341,7 +398,7 @@ class CalculatorFrame(ttk.Frame):
         if not expr:
             return
         try:
-            value = evaluate(expr)
+            value = evaluate(expr, self.calc)     # uses the Deg/Rad setting
             self.show_result(value)
             self.last_answer = value
             self.expression.set("")       # clear the entry after answering

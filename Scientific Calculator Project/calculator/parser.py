@@ -22,7 +22,7 @@ def tokenize(text):
     while pos < len(text):
         m = TOKEN_RE.match(text, pos)
         if not m:
-            break
+            raise CalculatorError("Unexpected character")
         number, word, symbol = m.groups()
         if number is not None:
             tokens.append(("num", float(number)))
@@ -34,6 +34,8 @@ def tokenize(text):
                 tokens.append(("const", word))
             elif word == "mod":
                 tokens.append(("op", "mod"))
+            elif word == "x":
+                tokens.append(("var", "x"))
             else:
                 raise CalculatorError(f"Unknown word: {word}")
         else:
@@ -45,8 +47,9 @@ def tokenize(text):
 
 
 class Parser:
-    def __init__(self, calc):
+    def __init__(self, calc, x=None):
         self.calc = calc
+        self.x = x
         self.tokens = []
         self.pos = 0
 
@@ -67,13 +70,18 @@ class Parser:
             return tok[1]
         return None
 
+    def starts_primary(self):
+        tok = self.peek()
+        return tok is not None and (tok[0] in ("const", "func", "var")
+                                    or tok == ("op", "("))
+
     # ---------- grammar ----------
     # expression : term (("+" | "-") term)*
-    # term       : unary (("*" | "/" | "mod") unary)*
+    # term       : unary (("*" | "/" | "mod") unary)*   (also implicit "*")
     # unary      : ("-" | "+") unary | power
     # power      : postfix ("^" unary)?
     # postfix    : primary ("%" | "!")*
-    # primary    : number | constant | func "(" expression ")" | "(" expression ")"
+    # primary    : number | constant | x | func "(" expression ")" | "(" expression ")"
 
     def parse(self, text):
         self.tokens = tokenize(text)
@@ -100,7 +108,11 @@ class Parser:
         while True:
             op = self.accept("*", "/", "mod")
             if not op:
-                return value
+                if self.starts_primary():
+                    # implicit multiplication: 2x, 3(4+1), 2pi
+                    op = "*"
+                else:
+                    return value
             right = self.unary()
             if op == "*":
                 value = self.calc.multiply(value, right)
@@ -144,6 +156,10 @@ class Parser:
             return value
         if kind == "const":
             return CONSTANTS[value]
+        if kind == "var":
+            if self.x is None:
+                raise CalculatorError("x can only be used in the Plot tab")
+            return self.x
         if kind == "func":
             if not self.accept("("):
                 raise CalculatorError(f"{value} needs parentheses")
@@ -175,3 +191,9 @@ def evaluate(text, calc=None):
     """Evaluate an expression string and return the result as a string."""
     calc = calc or Calculator()
     return format_number(Parser(calc).parse(text))
+
+
+def evaluate_number(text, calc=None, x=None):
+    """Return the raw number (used by the plotter)."""
+    calc = calc or Calculator()
+    return Parser(calc, x).parse(text)

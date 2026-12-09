@@ -5,12 +5,12 @@ from ui.plot_frame import PlotFrame
 
 LIGHT = {
     "bg": "#f0f0f0", "fg": "#202020", "tab": "#e1e1e1",
-    "Primary": "#2c3e50", "Secondary": "#95a5a6", "Success": "#18bc9c",
+    "Primary": "#2c3e50", "Secondary": "#444444", "Success": "#18bc9c",
     "Info": "#3498db", "Warning": "#f39c12", "Danger": "#e74c3c",
 }
 DARK = {
     "bg": "#222222", "fg": "#f0f0f0", "tab": "#303030",
-    "Primary": "#375a7f", "Secondary": "#444444", "Success": "#00bc8c",
+    "Primary": "#375a7f", "Secondary": "#95a5a6", "Success": "#00bc8c",
     "Info": "#3498db", "Warning": "#f39c12", "Danger": "#e74c3c",
 }
 BUTTON_KINDS = ["Primary", "Secondary", "Success", "Info", "Warning", "Danger"]
@@ -28,8 +28,8 @@ class MainWindow(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Scientific Calculator")
-        self.geometry("1000x500")
-        self.minsize(700, 450)
+        self.geometry("700x500")
+        self.minsize(500, 450)
 
         self.style = ttk.Style(self)
         # built-in theme that accepts custom colors
@@ -42,7 +42,7 @@ class MainWindow(tk.Tk):
         notebook.add(CalculatorFrame(notebook), text="Calculator")
         notebook.add(PlotFrame(notebook), text="Plot")
 
-        # Theme toggle, in the top right corner at the same level as the tabs
+        # Theme toggle
         self.theme_icon = ttk.Label(notebook, text="☾",
                                     font=("Segoe UI Symbol", 18),
                                     cursor="hand2")
