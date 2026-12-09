@@ -1,7 +1,7 @@
 import re
 import tkinter as tk
 import tkinter.font as tkfont
-import ttkbootstrap as ttk
+from tkinter import ttk
 
 from calculator.engine import CalculatorError
 from calculator.parser import evaluate
@@ -11,7 +11,7 @@ TOP_ROW = ["sin(", "cos(", "tan(", "log(", "sqrt(", "ln(", "C", "AC"]
 
 # "Ans" is the Answer button. A tuple means "two half-width buttons in one cell"
 BUTTONS = [
-    ["(", ")", "^", "mod", "⌫"],
+    ["(", ")", "^", "Mod", "⌫"],
     ["7", "8", "9", "/", "Ans"],
     ["4", "5", "6", "*", "pi"],
     ["1", "2", "3", "-", "e"],
@@ -34,19 +34,18 @@ OPERATOR_KEYS = {
 }
 
 
-def bootstyle_for(text):
-    """Pick a ttkbootstrap color for each kind of button."""
+def style_for(text):
     if text == "=":
-        return "success"
+        return "Success.TButton"
     if text in ("C", "AC"):
-        return "danger"
+        return "Danger.TButton"
     if text == "⌫":
-        return "warning"
+        return "Warning.TButton"
     if text in OPERATORS or text in ("(", ")", "+/-", "mod"):
-        return "info"
+        return "Info.TButton"
     if text.isdigit() or text == ".":
-        return "secondary"
-    return "primary"          # sin(, cos(, pi, e, sqrt(, ...
+        return "Secondary.TButton"
+    return "Primary.TButton"          # sin(, cos(, pi, e, sqrt(, ...
 
 
 def number_has_dot(text, pos):
@@ -99,17 +98,16 @@ class CalculatorFrame(ttk.Frame):
     def __init__(self, parent):
         super().__init__(parent, padding=10)
         self.expression = tk.StringVar()
-        self.last_answer = ""             # empty means "no answer yet"
+        self.last_answer = ""
         self.full_result = ""
 
         vcmd = (self.register(self.validate_input), "%P")
         self.entry = ttk.Entry(self, textvariable=self.expression,
                                font=("Arial", 24), justify="right",
-                               bootstyle="info",
                                validate="key", validatecommand=vcmd)
         self.entry.grid(row=0, column=0, columnspan=5,
                         sticky="ew", pady=(0, 10))
-        self.entry.bind("<Return>", lambda e: self.calculate())
+        self.entry.bind("<Return>", lambda event: self.calculate())
         self.entry.bind("<KeyPress-period>", self.on_period_key)
         for key in OPERATOR_KEYS:
             self.entry.bind(f"<KeyPress-{key}>", self.on_operator_key)
@@ -122,10 +120,10 @@ class CalculatorFrame(ttk.Frame):
 
         # width=1 stops a long answer from stretching the layout
         self.result = ttk.Label(self, text="", font=("Arial", 18), width=1,
-                                anchor="e", bootstyle="secondary")
+                                anchor="e")
         self.result.grid(row=1, column=0, columnspan=5,
                          sticky="ew", pady=(0, 10))
-        self.result.bind("<Configure>", lambda e: self.fit_result())
+        self.result.bind("<Configure>", lambda event: self.fit_result())
 
         # First row: functions + C/AC, all the same width
         top = ttk.Frame(self)
@@ -161,12 +159,12 @@ class CalculatorFrame(ttk.Frame):
         """Create one button; "Ans" is the special Answer button."""
         if text == "Ans":
             self.ans_button = ttk.Button(parent, text="Answer",
-                                         bootstyle="secondary",
+                                         style="Secondary.TButton",
                                          command=self.insert_answer)
-            self.ans_button.bind("<Configure>", lambda e: self.fit_ans_label())
+            self.ans_button.bind("<Configure>",
+                                 lambda event: self.fit_ans_label())
             return self.ans_button
-        return ttk.Button(parent, text=text,
-                          bootstyle=bootstyle_for(text),
+        return ttk.Button(parent, text=text, style=style_for(text),
                           command=lambda t=text: self.on_press(t))
 
     # ---------- width limits ----------
@@ -175,16 +173,18 @@ class CalculatorFrame(ttk.Frame):
         """True if the text fits inside the entry's visible width."""
         available = self.entry.winfo_width() - 20
         if available <= 20:
-            return True                       # window not drawn yet
+            return True
         return self.entry_font.measure(text) <= available
 
     def limit_length(self, *_):
-        """Undo any change that makes the text too wide for the entry."""
+        """Undo any change that is too wide or starts with a blocked character."""
         text = self.expression.get()
-        if self.fits(text):
+        starts_badly = bool(text) and text[0] in BLOCKED_AT_START
+        if self.fits(text) and not starts_badly:
             self.last_valid = text
         else:
             self.expression.set(self.last_valid)
+        self.entry.config(validate="key")
 
     def show_result(self, text):
         self.full_result = text

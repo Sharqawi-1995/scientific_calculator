@@ -32,6 +32,9 @@
 
 import math
 
+pi = math.pi
+e = math.e
+
 
 class CalculatorError(Exception):
     """Raised when a calculation cannot be performed."""
@@ -62,6 +65,11 @@ class Calculator:
             raise CalculatorError("Cannot divide by zero")
         return a % b
 
+    def modulus(self, a, b):
+        if b == 0:
+            raise CalculatorError("Cannot divide by zero")
+        return a % b
+
     def power(self, a, b):
         try:
             result = a ** b
@@ -72,6 +80,18 @@ class Calculator:
         if isinstance(result, complex):
             raise CalculatorError("Result is not a real number")
         return result
+
+    def sin(self, a):
+        return self._clean(math.sin(self._to_radians(a)))
+
+    def cos(self, a):
+        return self._clean(math.cos(self._to_radians(a)))
+
+    def tan(self, a):
+        angle = self._to_radians(a)
+        if abs(math.cos(angle)) < 1e-12:
+            raise CalculatorError("Tangent is undefined at this angle")
+        return self._clean(math.tan(angle))
 
     # ---------- unary operations ----------
 
@@ -122,31 +142,60 @@ class Calculator:
     # ---------- trig and log ----------
 
     def sin(self, a):
-        return math.sin(self._to_radians(a))
+        return self._clean(math.sin(self._to_radians(a)))
 
     def cos(self, a):
-        return math.cos(self._to_radians(a))
+        return self._clean(math.cos(self._to_radians(a)))
 
     def tan(self, a):
-        if self._angle_mode == "degrees" and (a - 90) % 180 == 0:
+        angle = self._to_radians(a)
+        if abs(math.cos(angle)) < 1e-12:
             raise CalculatorError("Tangent is undefined at this angle")
-        result = math.tan(self._to_radians(a))
-        if abs(result) > 1e15:
-            raise CalculatorError("Tangent is undefined at this angle")
-        return result
+        return self._clean(math.tan(angle))
 
     def log10(self, a):
         if a <= 0:
-            raise CalculatorError("Logarithm needs a positive number")
-        return math.log10(a)
+            raise CalculatorError(
+                "Logarithm is only defined for positive numbers")
+        return self._clean(math.log10(a))
 
     def ln(self, a):
         if a <= 0:
-            raise CalculatorError("Logarithm needs a positive number")
-        return math.log(a)
+            raise CalculatorError(
+                "Logarithm is only defined for positive numbers")
+        return self._clean(math.log(a))
+
+    def factorial(self, a):
+        if a < 0 or a != int(a):
+            raise CalculatorError(
+                "Factorial needs a non-negative whole number")
+        if a > 170:
+            raise CalculatorError("Result is too large")
+        return math.factorial(int(a))
 
 
 # ---------- constants ----------
 
-pi = math.pi
-e = math.e
+    PI = math.pi
+    E = math.e
+
+    def __init__(self):
+        self.angle_mode = "degrees"
+
+    def set_angle_mode(self, mode):
+        if mode not in ("degrees", "radians"):
+            raise CalculatorError("Angle mode must be 'degrees' or 'radians'")
+        self.angle_mode = mode
+
+    def get_angle_mode(self):
+        return self.angle_mode
+
+    def _to_radians(self, a):
+        if self.angle_mode == "degrees":
+            return math.radians(a)
+        return a
+
+    def _clean(self, value):
+        if abs(value) < 1e-12:
+            return 0.0
+        return value
