@@ -52,6 +52,10 @@ class TestEvaluate(unittest.TestCase):
         calc.set_angle_mode("radians")
         self.assertEqual(evaluate("sin(pi/2)", calc), "1")
 
+    def test_glued_words(self):
+        self.assertEqual(evaluate("pimod21"), "3.1415926536")
+        self.assertEqual(evaluate("2pimod7"), "6.2831853072")
+
 
 class TestVariableX(unittest.TestCase):
     def test_x_value(self):
@@ -63,6 +67,9 @@ class TestVariableX(unittest.TestCase):
     def test_x_without_value(self):
         with self.assertRaises(CalculatorError):
             evaluate("x")
+
+    def test_x_glued_to_mod(self):
+        self.assertEqual(evaluate_number("xmod3", x=7), 1)
 
 
 class TestInvalidInput(unittest.TestCase):

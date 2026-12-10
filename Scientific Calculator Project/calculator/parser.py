@@ -13,6 +13,20 @@ FUNCTIONS = {
     "sqrt": "sqrt",
 }
 CONSTANTS = {"pi": pi, "e": e}
+KNOWN_WORDS = sorted(list(FUNCTIONS) + list(CONSTANTS) + ["mod", "x"],
+                     key=len, reverse=True)
+
+
+def split_word(word):
+    """Split glued letters into known words: 'pimod' -> ['pi', 'mod']."""
+    if not word:
+        return []
+    for name in KNOWN_WORDS:
+        if word.startswith(name):
+            rest = split_word(word[len(name):])
+            if rest is not None:
+                return [name] + rest
+    return None
 
 
 def tokenize(text):
@@ -27,17 +41,18 @@ def tokenize(text):
         if number is not None:
             tokens.append(("num", float(number)))
         elif word is not None:
-            word = word.lower()
-            if word in FUNCTIONS:
-                tokens.append(("func", word))
-            elif word in CONSTANTS:
-                tokens.append(("const", word))
-            elif word == "mod":
-                tokens.append(("op", "mod"))
-            elif word == "x":
-                tokens.append(("var", "x"))
-            else:
+            parts = split_word(word.lower())
+            if parts is None:
                 raise CalculatorError(f"Unknown word: {word}")
+            for part in parts:
+                if part in FUNCTIONS:
+                    tokens.append(("func", part))
+                elif part in CONSTANTS:
+                    tokens.append(("const", part))
+                elif part == "mod":
+                    tokens.append(("op", "mod"))
+                else:
+                    tokens.append(("var", "x"))
         else:
             if symbol not in "+-*/^%()!":
                 raise CalculatorError(f"Unexpected character: {symbol}")

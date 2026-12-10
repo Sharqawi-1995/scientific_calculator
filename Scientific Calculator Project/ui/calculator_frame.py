@@ -27,7 +27,7 @@ BLOCKED_AT_START = {"+", "^", "%", "="}
 ONE_BEFORE = {"/", "*"}
 OPERATORS = {"+", "-", "*", "/", "^", "%"}
 SEPARATOR = re.compile(r"[+\-*/^%(),]|mod")
-
+ALLOWED_CHARS = set("0123456789.+-*/^%()")
 OPERATOR_KEYS = {
     "slash": "/", "KP_Divide": "/",
     "asterisk": "*", "KP_Multiply": "*",
@@ -120,6 +120,8 @@ class CalculatorFrame(ttk.Frame):
         self.entry.bind("<Return>", lambda event: self.calculate())
         self.entry.bind("<KeyPress-period>", self.on_period_key)
         for key in OPERATOR_KEYS:
+            self.entry.bind("<KeyPress>", self.on_key)
+            self.entry.bind("<<Paste>>", self.on_paste)
             self.entry.bind(f"<KeyPress-{key}>", self.on_operator_key)
         self.entry.focus()
 
@@ -392,6 +394,24 @@ class CalculatorFrame(ttk.Frame):
         if starts_number(current[:pos]):
             self.entry.insert(pos, "0.")
             return "break"
+
+    def on_key(self, event):
+        """Block typed characters that are not digits, operators or brackets."""
+        if event.char and event.char.isprintable() and event.char not in ALLOWED_CHARS:
+            return "break"
+
+    def on_paste(self, event):
+        """Paste only the allowed characters, so letters can't sneak in."""
+        try:
+            text = self.clipboard_get()
+        except tk.TclError:
+            return "break"
+        cleaned = "".join(ch for ch in text if ch in ALLOWED_CHARS)
+        if self.entry.selection_present():
+            self.entry.delete("sel.first", "sel.last")
+        if cleaned:
+            self.entry.insert("insert", cleaned)
+        return "break"
 
     def calculate(self):
         expr = self.expression.get()
