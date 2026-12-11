@@ -1,5 +1,4 @@
 # Scientific Calculator with Function Plotting
-
 A desktop scientific calculator built with Python 3 and Tkinter. It supports
 basic and scientific calculations and plots mathematical functions of x.
 
@@ -27,7 +26,6 @@ basic and scientific calculations and plots mathematical functions of x.
   operators, x, pi, e and a fixed list of functions. `eval()` is never used.
 
 ## Requirements
-
 - Python 3.10 or newer, with Tkinter
 - numpy and matplotlib (listed in `requirements.txt`)
 
@@ -38,44 +36,35 @@ basic and scientific calculations and plots mathematical functions of x.
    - macOS: use the python.org installer (it includes Tkinter).
    - Linux (Debian/Ubuntu): `sudo apt install python3 python3-venv python3-tk`
 2. Open a terminal in the project folder and create a virtual environment:
-   ```
    python -m venv .venv
-   ```
+
 3. Activate it:
    - Windows (PowerShell): `.\.venv\Scripts\Activate.ps1`
    - macOS / Linux: `source .venv/bin/activate`
+
 4. Install the dependencies:
-   ```
    python -m pip install -r requirements.txt
-   ```
 
 On macOS and Linux, use `python3` instead of `python` if `python` is not found.
 
 ## Running
-
-```
 python app.py
-```
 
 ## Running the tests
-
-```
 python -m unittest discover -s tests -v
-```
 
 ## Usage
 
 - **Calculator tab:** type with the keyboard (digits, operators and brackets)
   or use the buttons. Press `=` or Enter to calculate. The function buttons
   (sin, cos, ...) add an opening bracket.
+
 - **Plot tab:** type a function of x (for example `sin(x)`) and press Add or
   Enter. Use `^` for powers and write products like `2x` or `x*sin(x)`.
   Use the toolbar to zoom and pan, Reset View to go back to the default view,
   and the x next to a function to remove it.
 
 ## Project structure
-
-```
 app.py                  entry point
 calculator/
     engine.py           calculation logic (no GUI code)
@@ -86,7 +75,6 @@ ui/
     calculator_frame.py calculator tab
     plot_frame.py       plot tab (Matplotlib in Tkinter)
 tests/                  unit tests
-```
 
 ## Screenshots
 
