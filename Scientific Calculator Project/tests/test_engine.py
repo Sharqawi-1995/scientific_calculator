@@ -62,4 +62,3 @@ class TestScientificOperations(unittest.TestCase):
     def test_power_not_real(self):
         with self.assertRaises(CalculatorError):
             self.calc.power(-8, 0.5)
-# cont
