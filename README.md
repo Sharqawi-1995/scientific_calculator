@@ -77,6 +77,5 @@ ui/
 tests/                  unit tests
 
 ## Screenshots
-
-![Calculator](screenshots/calculator.png)
-![Graph](screenshots/graph.png)
+![Calculator](Scientific%20Calculator%20Project/screenshots/calculator.png)
+![Graph](Scientific%20Calculator%20Project/screenshots/graph.png)
