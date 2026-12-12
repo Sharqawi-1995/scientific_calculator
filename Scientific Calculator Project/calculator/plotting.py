@@ -20,7 +20,9 @@ class FunctionPlotter:
         if not text.strip():
             raise CalculatorError("Enter a function of x")
         first_error = None
-        for value in np.linspace(-1000, 1000, 401):
+        samples = np.concatenate([np.linspace(-20, 20, 801),
+                                  np.linspace(-1000, 1000, 401)])
+        for value in samples:
             try:
                 evaluate_number(text, self.calc, float(value))
                 return                         # one good point is enough
