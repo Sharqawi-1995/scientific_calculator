@@ -90,14 +90,6 @@ class Parser:
         return tok is not None and (tok[0] in ("const", "func", "var")
                                     or tok == ("op", "("))
 
-    # ---------- grammar ----------
-    # expression : term (("+" | "-") term)*
-    # term       : unary (("*" | "/" | "mod") unary)*   (also implicit "*")
-    # unary      : ("-" | "+") unary | power
-    # power      : postfix ("^" unary)?
-    # postfix    : primary ("%" | "!")*
-    # primary    : number | constant | x | func "(" expression ")" | "(" expression ")"
-
     def parse(self, text):
         self.tokens = tokenize(text)
         self.pos = 0

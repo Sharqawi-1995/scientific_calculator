@@ -28,8 +28,8 @@ class MainWindow(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Scientific Calculator")
-        self.geometry("700x500")
-        self.minsize(500, 450)
+        self.geometry("900x500")
+        self.minsize(700, 300)
 
         self.style = ttk.Style(self)
         # built-in theme that accepts custom colors
